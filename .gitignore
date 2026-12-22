@@ -1,0 +1,13 @@
+/build/
+/logs/
+*.jar
+*.zip
+*.class
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.env
+.env.*
+Thumbs.db
+.DS_Store

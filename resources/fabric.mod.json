@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "jade_mahjong",
+  "version": "1.2.2+26.2",
+  "name": "翠玉麻将",
+  "description": "四人实体麻将桌 · 输入 /mj 摆桌",
+  "environment": "*",
+  "entrypoints": {"main":["mj.Mahjong"],"client":["mj.MahjongClient"]},
+  "depends":{"minecraft":"26.2","java":">=25","fabricloader":">=0.19.3","fabric-api":"*"}
+}
