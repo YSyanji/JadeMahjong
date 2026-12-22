@@ -39,3 +39,8 @@ Windows PowerShell 7、JDK 25/26、已安装的 26.2 Fabric 版本及 Fabric API
 `models/table.bbmodel` 为麻将桌，`chair.bbmodel` 为四个座位共用的椅子。`tile_0` 至 `tile_8` 为一至九万，9–17 为筒，18–26 为索，27–33 为东南西北中发白，34 为其他玩家看到的空白牌。工程内嵌贴图，可直接使用 Blockbench 打开。`overview.png` 与 `detail.png` 是 Blockbench 模型预览。
 
 自行修改后从 Blockbench 导出 Java 方块/物品模型到 `resources/assets/jade_mahjong/models/item`，保持原文件名和纹理引用。材质在 `textures/item`，桌椅共用 `rosewood.png`。构建脚本使用已导出的文件，不需要重新运行美术脚本。
+
+## 贡献者
+
+- [@YSyanji](https://github.com/YSyanji)
+- [@ex55kk](https://github.com/ex55kk)
