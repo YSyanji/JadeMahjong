@@ -13,6 +13,7 @@ public final class MahjongClient implements ClientModInitializer {
 
     @Override public void onInitializeClient(){
         ClientPlayNetworking.registerGlobalReceiver(HudState.TYPE,(packet,context)->state=packet);
+        ClientPlayNetworking.registerGlobalReceiver(BotSeat.TYPE,(packet,context)->SeatedVillager.spawn(context.client().level,packet));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->state=HudState.HIDDEN);
         HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR,HudState.TYPE.id(),
                 (graphics,delta)->draw(graphics,state));

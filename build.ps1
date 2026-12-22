@@ -28,7 +28,7 @@ if($Smoke){
     java -ea -cp $classpath mj.Smoke
     if($LASTEXITCODE){throw 'Smoke test failed'}
 }
-jar cf JadeMahjong-1.2.2+26.2.jar -C build/classes . -C resources .
+jar cf JadeMahjong-1.3.0+26.2.jar -C build/classes . -C resources .
 if($LASTEXITCODE){throw 'Packaging failed'}
 jar cMf JadeMahjong-Resources-1.1.zip -C art pack.mcmeta -C resources assets
 if($LASTEXITCODE){throw 'Resource packaging failed'}

@@ -7,6 +7,21 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 public class Smoke {
+    static class StubClient extends net.minecraft.client.multiplayer.ClientLevel {
+        StubClient(){super(null,null,null,null,0,0,null,false,0,0);}
+        java.util.Map<Integer,Entity> entities;
+        @Override public boolean isClientSide(){return true;}
+        @Override public long getGameTime(){return 0;}
+        @Override public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes(){
+            return net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();
+        }
+        @Override public Entity getEntity(int id){return entities.get(id);}
+        @Override public void addEntity(Entity e){assert entities.putIfAbsent(e.getId(),e)==null;}
+        @Override public net.minecraft.core.RegistryAccess registryAccess(){
+            return net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+        }
+        @Override public net.minecraft.util.RandomSource getRandom(){return net.minecraft.util.RandomSource.create(42);}
+    }
     // Isolate entity metadata tests from world generation and save I/O.
     static class StubLevel extends net.minecraft.server.level.ServerLevel {
         StubLevel(){super(null,null,null,null,null,null,false,0,null,false);}
@@ -38,6 +53,30 @@ public class Smoke {
         field.setAccessible(true);
         Object allocator=field.get(null);
         var level=(StubLevel)allocator.getClass().getMethod("allocateInstance",Class.class).invoke(allocator,StubLevel.class);
+        var client=(StubClient)allocator.getClass().getMethod("allocateInstance",Class.class).invoke(allocator,StubClient.class);
+        client.entities=new java.util.HashMap<>();
+        for(int side=0;side<4;side++){
+            var chair=new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY,client);
+            chair.setId(10+side);
+            chair.setPos(new Scene(Vec3.ZERO).at(side,0,.75,3.36));
+            client.addEntity(chair);
+            var packet=new BotSeat(chair.getId(),20+side,side,side);
+            var buffer=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            BotSeat.CODEC.encode(buffer,packet);
+            SeatedVillager.spawn(client,BotSeat.CODEC.decode(buffer));
+            buffer.release();
+            SeatedVillager.spawn(client,packet);
+            var rider=(SeatedVillager)client.getEntity(packet.riderId());
+            assert rider.getVehicle()==chair&&rider.getPose()==Pose.SITTING;
+            assert chair.getPassengers().size()==1&&rider.isSilent()&&!rider.isPickable();
+            assert Math.abs(rider.getY()-.06)<.001;
+            assert Vec3.directionFromRotation(0,rider.getYRot()).dot(chair.position())<-3.35;
+            rider.rideTick();
+            var removed=new java.util.ArrayList<Integer>();
+            new Scene.Spawned(chair.getId(),rider.getId()).removeInto(removed);
+            assert removed.equals(java.util.List.of(rider.getId(),chair.getId()));
+        }
+        System.out.println("Seated villager client packet, pose, facing and cleanup tests passed");
         var brightness=Display.class.getDeclaredMethod("getPackedBrightnessOverride");
         brightness.setAccessible(true);
         Scene g=new Scene(Vec3.ZERO);
@@ -56,6 +95,7 @@ public class Smoke {
         for(var facing:new net.minecraft.core.Direction[]{net.minecraft.core.Direction.NORTH,
                 net.minecraft.core.Direction.WEST,net.minecraft.core.Direction.SOUTH,net.minecraft.core.Direction.EAST}){
             var table=new Mahjong.Table(level,java.util.UUID.randomUUID(),new Vec3(100,64,100),facing);
+            assert table.botMask==0;
             assert table.hits.size()==13;
             for(int s=0;s<4;s++){
                 var hit=table.hits.get(table.chairs[s]);
@@ -82,6 +122,10 @@ public class Smoke {
             assert HudState.forSeat(table.round,1).turn().equals("东家出牌");
             assert HudState.forSeat(table.round,0).remaining()==83;
             table.refresh();
+            assert table.botMask==15; // No connected players in the stub world.
+            table.botMask=14;
+            assert table.render(0,table.side(0)).pieces.stream().filter(q->q.bot()>=0).count()==3;
+            assert table.render(0,table.side(0)).pieces.stream().noneMatch(q->q.bot()==0);
             assert table.hits.keySet().stream().filter(k->k.index()>=0).count()==14;
             for(int seat=-1;seat<4;seat++){
                 var scene=table.render(seat,table.side(Math.max(0,seat)));
@@ -132,6 +176,9 @@ public class Smoke {
             table.round.act(2,"碰");
             table.round.resolve();
             assert HudState.forSeat(table.round,1).claim().contains("碰");
+            table.round.done=true;
+            table.refresh();
+            assert table.botMask==0;
             table.clear();
             assert table.hits.isEmpty();
         }

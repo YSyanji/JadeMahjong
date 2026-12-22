@@ -38,7 +38,7 @@ final class Scene {
         try{m.invoke(target,value);}
         catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
-    record Piece(Vec3 pos,Block block,String model,String label,int color,float w,float h,float depth,int side,boolean flat){
+    record Piece(Vec3 pos,Block block,String model,String label,int color,float w,float h,float depth,int side,boolean flat,int bot){
         Display create(ServerLevel level){
             // Leave block and sky light unset so both vanilla and Iris sample the world.
             Display e;
@@ -59,16 +59,27 @@ final class Scene {
             e.setPos(pos);
             return e;
         }
-        int spawn(ServerPlayer p){
+        Spawned spawn(ServerPlayer p){
             Display e=create(p.level());
             p.connection.send(new ClientboundAddEntityPacket(e.getId(),e.getUUID(),pos.x,pos.y,pos.z,
                     flat?-90:0,-90*side,e.getType(),0,Vec3.ZERO,0));
             p.connection.send(new ClientboundSetEntityDataPacket(e.getId(),e.getEntityData().getNonDefaultValues()));
-            return e.getId();
+            int rider=0;
+            if(bot>=0&&ServerPlayNetworking.canSend(p,BotSeat.TYPE)){
+                rider=p.level().getNextEntityId();
+                ServerPlayNetworking.send(p,new BotSeat(e.getId(),rider,bot,side));
+            }
+            return new Spawned(e.getId(),rider);
+        }
+    }
+    record Spawned(int display,int rider){
+        void removeInto(List<Integer> removed){
+            if(rider!=0)removed.add(rider);
+            removed.add(display);
         }
     }
     static final class View {
-        final Map<Piece,Integer> ids=new HashMap<>();
+        final Map<Piece,Spawned> ids=new HashMap<>();
         private HudState sent=HudState.HIDDEN;
         void hud(ServerPlayer player,HudState next){
             if(sent.equals(next)||!ServerPlayNetworking.canSend(player,HudState.TYPE))return;
@@ -77,7 +88,11 @@ final class Scene {
         }
         void update(ServerPlayer p,Set<Piece> next){
             List<Integer> removed=new ArrayList<>();
-            ids.entrySet().removeIf(e->!next.contains(e.getKey())&&removed.add(e.getValue()));
+            ids.entrySet().removeIf(e->{
+                if(next.contains(e.getKey()))return false;
+                e.getValue().removeInto(removed);
+                return true;
+            });
             if(!removed.isEmpty())p.connection.send(new ClientboundRemoveEntitiesPacket(
                     removed.stream().mapToInt(Integer::intValue).toArray()));
             for(Piece piece:next)ids.computeIfAbsent(piece,k->k.spawn(p));
@@ -96,12 +111,15 @@ final class Scene {
     }
     void box(int s,double x,double y,double z,double w,double h,double d,Block b){
         if(s%2!=0){double tmp=w;w=d;d=tmp;}
-        pieces.add(new Piece(at(s,x,y,z).add(-w/2,0,-d/2),b,null,null,0,(float)w,(float)h,(float)d,0,false));
+        pieces.add(new Piece(at(s,x,y,z).add(-w/2,0,-d/2),b,null,null,0,(float)w,(float)h,(float)d,0,false,-1));
     }
     void label(int s,double x,double y,double z,String str,int color,float size,boolean flat){
-        pieces.add(new Piece(at(s,x,y,z),null,null,str,color,size,size,size,s,flat));
+        pieces.add(new Piece(at(s,x,y,z),null,null,str,color,size,size,size,s,flat,-1));
     }
     void model(int s,double x,double y,double z,String name,float sx,float sy,float sz,boolean flat){
-        pieces.add(new Piece(at(s,x,y,z),null,name,null,0,sx,sy,sz,s,flat));
+        pieces.add(new Piece(at(s,x,y,z),null,name,null,0,sx,sy,sz,s,flat,-1));
+    }
+    void chair(int side,int bot){
+        pieces.add(new Piece(at(side,0,.75,3.36),null,"chair",null,0,1,1,1,side,false,bot));
     }
 }

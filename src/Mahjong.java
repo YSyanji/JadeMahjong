@@ -29,6 +29,7 @@ public final class Mahjong implements ModInitializer {
     }
     @Override public void onInitialize(){
         PayloadTypeRegistry.clientboundPlay().register(HudState.TYPE,HudState.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(BotSeat.TYPE,BotSeat.CODEC);
         UseBlockCallback.EVENT.register((player,level,hand,hit)->{
             if(hand!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||player.isSpectator()
                     ||!player.getItemInHand(hand).is(Items.EMERALD)
@@ -113,7 +114,7 @@ public final class Mahjong implements ModInitializer {
         final Map<Target,Hit> hits=new HashMap<>();
         final Map<ServerPlayer,Scene.View> views=new HashMap<>();
         final Map<UUID,Integer> clicks=new HashMap<>();
-        int selected=-1,age,absent;
+        int selected=-1,age,absent,botMask;
         Round round;
         Table(ServerLevel level,UUID host,Vec3 center,Direction d){
             this.level=level;this.center=center;players[0]=host;
@@ -137,6 +138,15 @@ public final class Mahjong implements ModInitializer {
             return p!=null&&p.level()==level&&!p.isRemoved()&&p.position().distanceToSqr(center)<144;
         }
         boolean lobby(){return round==null||round.done;}
+        int computerSeats(){
+            if(lobby())return 0;
+            int mask=0;
+            for(int s=0;s<4;s++){
+                Hit chair=hits.get(chairs[s]);
+                if(!near(player(s))&&(chair==null||!chair.isVehicle()))mask|=1<<s;
+            }
+            return mask;
+        }
         void clear(){
             for(Hit h:hits.values()){h.ejectPassengers();h.discard();}
             hits.clear();
@@ -284,6 +294,8 @@ public final class Mahjong implements ModInitializer {
             if(level.getServer().getPlayerList().getPlayer(p.getUUID())==p)v.hud(p,HudState.HIDDEN);
         }
         void sync(boolean changed){
+            int bots=computerSeats();
+            if(bots!=botMask){botMask=bots;changed=true;}
             views.entrySet().removeIf(e->{
                 ServerPlayer p=e.getKey();
                 if(near(p))return false;
@@ -331,7 +343,7 @@ public final class Mahjong implements ModInitializer {
             Scene g=new Scene(center);
             float scale=16f/6.6f;
             g.model(0,0,.5,0,"table",scale,scale,scale,false);
-            for(int j=0;j<4;j++)g.model(j,0,.75,3.36,"chair",1,1,1,false);
+            for(int s=0;s<4;s++)g.chair(side(s),(botMask&(1<<s))==0?-1:s);
             boolean reviewing=round!=null&&viewer>=0&&history[viewer];
             if(reviewing)showHistory(g,view);
             for(int s=0;s<4;s++){
@@ -354,7 +366,7 @@ public final class Mahjong implements ModInitializer {
                     g.box(side,x,1.016,2.2,spacing(buttons.size())-.045,.09,.31,hot?GOLD_BLOCK:SMOOTH_QUARTZ);
                     g.label(side,x,1.115,2.31,a,0x281807,a.length()>2?.58f:.88f,true);
                 }
-                String name=players[s]==null?(lobby()?"空位":"电脑"):player(s)==null?"离线":player(s).getName().getString();
+                String name=(botMask&(1<<s))!=0?"电脑":players[s]==null?"空位":player(s)==null?"离线":player(s).getName().getString();
                 if(!mine||round==null||buttons.size()<=3)g.label(side,-1.81,1.026,2.29,wind(s),0xffe2a1,.78f,true);
                 g.label(side,0,.725,2.42,wind(s)+" · "+name,0xffe8bf,.74f,false);
                 if(round==null)continue;

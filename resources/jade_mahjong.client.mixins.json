@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "mj.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["VillagerModelMixin"],
+  "injectors": {"defaultRequire": 1}
+}
