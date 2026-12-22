@@ -403,11 +403,12 @@ public final class Mahjong implements ModInitializer {
                 g.label(side,0,.725,2.42,wind(s)+" · "+name,0xffe8bf,.74f,false);
                 if(round==null)continue;
                 Seat seat=round.seats[s];
+                boolean reveal=viewer<0||mine||round.done;
                 int n=seat.hand.size();
                 for(int i=0;i<n;i++){
                     double x=handX(i,n),y=1.005+(mine&&selected==i?.12:0);
                     int t=seat.hand.get(i);
-                    String model=viewer<0?"watch_"+t:"tile_"+(mine||round.done?t:34);
+                    String model="tile_"+(reveal?t:34);
                     g.model(side,x,y+.193,1.82,model,.308f,.386f,.35f,false);
                 }
                 if(!reviewing)showDiscards(g,side,seat.river,round.waiting&&s==round.turn);

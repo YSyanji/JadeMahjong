@@ -4,19 +4,6 @@ Set-Location $PSScriptRoot
 $v="$Game\versions\26.2"
 $api=(Get-ChildItem "$v\mods\fabric-api-*+26.2.jar" | Select-Object -First 1).FullName
 New-Item -Type Directory -Force build/api,build/classes | Out-Null
-# Use both faces of the same model for observers; never change the seated player's tile.
-$assets='resources/assets/jade_mahjong'
-$watch='build/watch/assets/jade_mahjong'
-New-Item -Type Directory -Force "$watch/models/item","$watch/items" | Out-Null
-foreach($n in 0..33){
-    $model=Get-Content "$assets/models/item/tile_$n.json" -Raw | ConvertFrom-Json -AsHashtable
-    $front=$model.elements | Sort-Object { $_.from[2] } | Select-Object -First 1
-    $back=$model.elements | Sort-Object { $_.to[2] } -Descending | Select-Object -First 1
-    $back.faces.south=$front.faces.north
-    $model | ConvertTo-Json -Depth 12 -Compress | Set-Content "$watch/models/item/watch_$n.json" -Encoding utf8NoBOM
-    $item=@{model=@{type='minecraft:model';model="jade_mahjong:item/watch_$n"}}
-    $item | ConvertTo-Json -Compress | Set-Content "$watch/items/watch_$n.json" -Encoding utf8NoBOM
-}
 Push-Location build/api
 jar xf $api META-INF/jars
 Pop-Location
@@ -41,7 +28,7 @@ if($Smoke){
     java -ea -cp $classpath mj.Smoke
     if($LASTEXITCODE){throw 'Smoke test failed'}
 }
-jar cf JadeMahjong-1.3.3+26.2.jar -C build/classes . -C resources . -C build/watch .
+jar cf JadeMahjong-1.3.4+26.2.jar -C build/classes . -C resources .
 if($LASTEXITCODE){throw 'Packaging failed'}
-jar cMf JadeMahjong-Resources-1.3.3.zip -C art pack.mcmeta -C resources assets -C build/watch assets
+jar cMf JadeMahjong-Resources-1.3.4.zip -C art pack.mcmeta -C resources assets
 if($LASTEXITCODE){throw 'Resource packaging failed'}
