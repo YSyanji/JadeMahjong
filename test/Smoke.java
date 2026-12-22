@@ -7,6 +7,27 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 public class Smoke {
+    static void checkRivers(Mahjong.Table table){
+        for(int count=1;count<=84;count++){
+            Scene scene=new Scene(Vec3.ZERO);
+            for(int s=0;s<4;s++){
+                table.showDiscards(scene,table.side(s),java.util.Collections.nCopies(count,0),true);
+            }
+            var boxes=new java.util.ArrayList<net.minecraft.world.phys.AABB>();
+            for(var p:scene.pieces){
+                if(p.model()==null)continue;
+                // Reserve the full gold highlight footprint even for ordinary tiles.
+                double dx=.083*p.w()/.225,dz=.108*p.h()/.205;
+                if(p.side()%2!=0){double swap=dx;dx=dz;dz=swap;}
+                double x=p.pos().x,z=p.pos().z;
+                assert Math.max(Math.abs(x)+dx,Math.abs(z)+dz)<1.45:"meld overlap";
+                var bounds=new net.minecraft.world.phys.AABB(x-dx,0,z-dz,x+dx,1,z+dz);
+                for(var other:boxes)assert !bounds.intersects(other):"river overlap at "+count+": "+bounds+" vs "+other;
+                boxes.add(bounds);
+            }
+            assert boxes.size()==4*count;
+        }
+    }
     static class StubClient extends net.minecraft.client.multiplayer.ClientLevel {
         StubClient(){super(null,null,null,null,0,0,null,false,0,0);}
         java.util.Map<Integer,Entity> entities;
@@ -95,6 +116,7 @@ public class Smoke {
         for(var facing:new net.minecraft.core.Direction[]{net.minecraft.core.Direction.NORTH,
                 net.minecraft.core.Direction.WEST,net.minecraft.core.Direction.SOUTH,net.minecraft.core.Direction.EAST}){
             var table=new Mahjong.Table(level,java.util.UUID.randomUUID(),new Vec3(100,64,100),facing);
+            checkRivers(table);
             assert table.botMask==0;
             assert table.hits.size()==13;
             for(int s=0;s<4;s++){
@@ -123,7 +145,27 @@ public class Smoke {
             assert HudState.forSeat(table.round,0).remaining()==83;
             table.refresh();
             assert table.botMask==15; // No connected players in the stub world.
+            assert table.render(0,table.side(0)).pieces.stream().noneMatch(q->"60秒".equals(q.label()));
             table.botMask=14;
+            for(int s=0;s<4;s++){
+                var view=table.render(s,table.side(s));
+                var timer=view.pieces.stream().filter(q->"60秒".equals(q.label())).findFirst().orElseThrow();
+                assert timer.side()==table.side(s)&&timer.flat();
+                assert timer.pos().distanceToSqr(new Scene(table.center).at(table.side(s),.76,1.054,2.326))<.0001;
+            }
+            for(int count=1;count<=6;count++){
+                Scene rail=new Scene(Vec3.ZERO);
+                table.showClock(rail,0,count);
+                var clock=rail.pieces.stream().filter(q->q.block()!=null).findFirst().orElseThrow();
+                int slots=table.railSlots(count);
+                assert clock.pos().x>table.buttonX(count-1,slots)+(table.spacing(slots)-.045)/2;
+                assert clock.pos().x+clock.w()<1.82-.215;
+            }
+            table.round.ticks=1080;
+            table.history[0]=true;
+            assert table.render(0,table.side(0)).pieces.stream().anyMatch(q->"6秒".equals(q.label())&&q.color()==0xff5343);
+            table.history[0]=false;
+            table.round.ticks=0;
             assert table.render(0,table.side(0)).pieces.stream().filter(q->q.bot()>=0).count()==3;
             assert table.render(0,table.side(0)).pieces.stream().noneMatch(q->q.bot()==0);
             assert table.hits.keySet().stream().filter(k->k.index()>=0).count()==14;
@@ -140,6 +182,7 @@ public class Smoke {
                 }
             }
             table.round.discard(0);
+            assert table.render(0,table.side(0)).pieces.stream().noneMatch(q->q.label()!=null&&q.label().endsWith("秒"));
             table.refresh();
             assert table.hits.keySet().stream().noneMatch(k->k.index()>=0);
             assert table.hits.keySet().stream().anyMatch(k->k.index()==-4);
@@ -168,13 +211,17 @@ public class Smoke {
             assert table.render(1,table.side(1)).pieces.stream().noneMatch(q->q.h()==.267f);
             table.round.discard(0);
             table.refresh();
-            assert !table.history[0]&&table.round.lastBy==1;
+            assert table.history[0]&&!table.history[1]&&table.round.lastBy==1;
+            assert table.render(0,table.side(0)).pieces.stream().filter(q->q.h()==.267f).count()==26;
             table.round.seats[2].hand.add(table.round.last);
             table.round.seats[2].hand.add(table.round.last);
             table.round.ticks=100;
             assert HudState.forSeat(table.round,2).turn().contains("5 秒");
             table.round.act(2,"碰");
             table.round.resolve();
+            table.refresh();
+            assert table.history[0];
+            assert table.render(0,table.side(0)).pieces.stream().filter(q->q.h()==.267f).count()==25;
             assert HudState.forSeat(table.round,1).claim().contains("碰");
             table.round.done=true;
             table.refresh();
@@ -182,6 +229,6 @@ public class Smoke {
             table.clear();
             assert table.hits.isEmpty();
         }
-        System.out.println("26.2 chair mounting, dismounting, re-seating, display, ambient lighting and HUD tests passed");
+        System.out.println("26.2 chair, display, lighting, HUD, discard spacing (1-84 per side) and persistent river tests passed");
     }
 }

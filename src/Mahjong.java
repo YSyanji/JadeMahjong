@@ -79,7 +79,8 @@ public final class Mahjong implements ModInitializer {
         if(close&&t.index(p.getUUID())!=0)return tell(p,"仅桌主可收桌。使用 /mj leave 离座。");
         if(t.index(p.getUUID())==0){t.clear();tables.remove(t);return tell(p,"已收桌。");}
         if(p.getVehicle() instanceof Hit h&&h.table==t)p.stopRiding();
-        t.players[t.index(p.getUUID())]=null;t.refresh();
+        int s=t.index(p.getUUID());
+        t.players[s]=null;t.history[s]=false;t.refresh();
         return tell(p,"已离座。");
     }
     record Target(int seat,int index,String action,Vec3 pos,float width,float height){}
@@ -110,7 +111,6 @@ public final class Mahjong implements ModInitializer {
         final Target[] chairs=new Target[4];
         final Target[] backs=new Target[4];
         final boolean[] history=new boolean[4];
-        int shownDiscard;
         final Map<Target,Hit> hits=new HashMap<>();
         final Map<ServerPlayer,Scene.View> views=new HashMap<>();
         final Map<UUID,Integer> clicks=new HashMap<>();
@@ -167,7 +167,9 @@ public final class Mahjong implements ModInitializer {
             else if(++absent>=600){clear();return true;}
             if(!lobby()&&round.tick(human)){
                 selected=-1;refresh();sound();
-            }else if(age%10==0||!lobby()&&round.waiting&&round.ticks%20==0)sync(false);
+            }else if(!lobby()&&round.ticks%20==0){
+                sync(!round.waiting&&human[round.turn]);
+            }else if(age%10==0)sync(false);
             if(age%40==0&&(hits.values().stream().anyMatch(Entity::isRemoved)
                     ||Arrays.stream(chairs).anyMatch(k->!hits.containsKey(k))))refresh();
             return false;
@@ -254,11 +256,22 @@ public final class Mahjong implements ModInitializer {
         double spacing(int count){return Math.min(.62,2.85/Math.max(count,1));}
         double buttonX(int i,int count){return (i-(count-1)*.5)*spacing(count);}
         double historyX(int count){return count>4?-1.76:count==4?-1.52:-1.24;}
+        // Reserve the last slot for the timer when several actions share the rail.
+        int railSlots(int actions){
+            return actions>=3&&!lobby()&&!round.waiting?actions+1:actions;
+        }
+        void showClock(Scene g,int side,int actions){
+            if(lobby()||(botMask&(1<<round.turn))!=0)return;
+            int seconds=round.discardSeconds();
+            if(seconds==0)return;
+            int slots=railSlots(actions);
+            double x=actions>=3?buttonX(actions,slots):actions==2?.99:.76;
+            double width=Math.min(.58,spacing(slots)-.035);
+            g.box(side,x,1.016,2.225,width,.032,.28,DARK_PRISMARINE);
+            g.label(side,x,1.054,2.326,seconds+"秒",seconds<=10?0xff5343:0xffe4a0,
+                    (float)Math.min(.87,width*1.7),true);
+        }
         void refresh(){
-            if(round!=null&&shownDiscard!=round.discardNumber){
-                shownDiscard=round.discardNumber;
-                Arrays.fill(history,false);
-            }
             Scene layout=new Scene(center);
             Set<Target> active=new HashSet<>();
             for(int s=0;s<4;s++){
@@ -269,10 +282,11 @@ public final class Mahjong implements ModInitializer {
                 if(players[s]!=null)active.add(new Target(s,-2,s==0?"收桌":"离座",
                         layout.at(side,1.82,1.015,2.2),.43f,.115f));
                 var a=actions(s);
+                int slots=railSlots(a.size());
                 if(round!=null&&players[s]!=null)active.add(new Target(s,-4,"牌河",
-                        layout.at(side,historyX(a.size()),1.015,2.2),.49f,.125f));
+                        layout.at(side,historyX(slots),1.015,2.2),.49f,.125f));
                 for(int i=0;i<a.size();i++)active.add(new Target(s,-1,a.get(i),
-                        layout.at(side,buttonX(i,a.size()),1.015,2.2),(float)spacing(a.size())-.045f,.125f));
+                        layout.at(side,buttonX(i,slots),1.015,2.2),(float)spacing(slots)-.045f,.125f));
                 if(!lobby()&&!round.waiting&&s==round.turn&&players[s]!=null){
                     int n=round.seats[s].hand.size();
                     for(int i=0;i<n;i++)active.add(new Target(s,i,"",
@@ -316,9 +330,25 @@ public final class Mahjong implements ModInitializer {
             Vec3 v=pos.subtract(center);
             return Math.abs(v.x)>Math.abs(v.z)?(v.x>0?1:3):(v.z>0?0:2);
         }
-        void flatTile(Scene g,int side,double x,double z,int t,boolean latest){
-            if(latest)g.box(side,x,1.001,z,.166,.015,.216,GOLD_BLOCK);
-            g.model(side,x,latest?1.055:1.042,z,"tile_"+t,.225f,.205f,.18f,true);
+        void flatTile(Scene g,int side,double x,double z,int t,boolean latest,float scale){
+            if(latest)g.box(side,x,1.001,z,.166*scale,.015,.216*scale,GOLD_BLOCK);
+            g.model(side,x,latest?1.055:1.042,z,"tile_"+t,.225f*scale,.205f*scale,.18f,true);
+        }
+        void showDiscards(Scene g,int side,List<Integer> river,boolean highlight){
+            // Each seat stays inside its own wedge (|x| < z), including the gold rim.
+            // Four rows hold 6 + 8 + 10 + 12 tiles; extra rows fit the same footprint.
+            int rows=4;
+            while(rows*(rows+5)<river.size())rows++;
+            float scale=4f/rows;
+            int i=0;
+            for(int row=0;i<river.size();row++){
+                int columns=6+2*row;
+                double z=.53+(row+.5)*.225*scale;
+                for(int col=0;col<columns&&i<river.size();col++,i++){
+                    double x=(col-(columns-1)*.5)*.17*scale;
+                    flatTile(g,side,x,z,river.get(i),highlight&&i==river.size()-1,scale);
+                }
+            }
         }
         void showHistory(Scene g,int view){
             // A physical rack with one or more shelves per wind; wrap instead of dropping late discards.
@@ -349,10 +379,12 @@ public final class Mahjong implements ModInitializer {
             for(int s=0;s<4;s++){
                 int side=side(s);
                 var buttons=actions(s);
+                int slots=railSlots(buttons.size());
                 boolean mine=viewer==s;
                 if(mine){
                     if(round!=null){
-                        double hx=historyX(buttons.size());
+                        showClock(g,side,buttons.size());
+                        double hx=historyX(slots);
                         g.box(side,hx,1.016,2.2,.50,.096,.31,WARPED_PLANKS);
                         g.label(side,hx,1.119,2.31,reviewing?"收起":"牌河",0xffecb4,.91f,true);
                     }
@@ -361,13 +393,13 @@ public final class Mahjong implements ModInitializer {
                 }
                 if(lobby()||mine)for(int i=0;i<buttons.size();i++){
                     String a=buttons.get(i);
-                    double x=buttonX(i,buttons.size());
+                    double x=buttonX(i,slots);
                     boolean hot=a.equals(WIN)||a.equals("出牌")&&selected>=0;
-                    g.box(side,x,1.016,2.2,spacing(buttons.size())-.045,.09,.31,hot?GOLD_BLOCK:SMOOTH_QUARTZ);
-                    g.label(side,x,1.115,2.31,a,0x281807,a.length()>2?.58f:.88f,true);
+                    g.box(side,x,1.016,2.2,spacing(slots)-.045,.09,.31,hot?GOLD_BLOCK:SMOOTH_QUARTZ);
+                    g.label(side,x,1.115,2.31,a,0x281807,a.length()>2?(float)Math.min(.58,spacing(slots)-.05):.88f,true);
                 }
                 String name=(botMask&(1<<s))!=0?"电脑":players[s]==null?"空位":player(s)==null?"离线":player(s).getName().getString();
-                if(!mine||round==null||buttons.size()<=3)g.label(side,-1.81,1.026,2.29,wind(s),0xffe2a1,.78f,true);
+                if(!mine||round==null||slots<=3)g.label(side,-1.81,1.026,2.29,wind(s),0xffe2a1,.78f,true);
                 g.label(side,0,.725,2.42,wind(s)+" · "+name,0xffe8bf,.74f,false);
                 if(round==null)continue;
                 Seat seat=round.seats[s];
@@ -378,19 +410,10 @@ public final class Mahjong implements ModInitializer {
                     int t=seat.hand.get(i);
                     g.model(side,x,y+.193,1.82,"tile_"+(reveal?t:34),.308f,.386f,.35f,false);
                 }
-                for(int i=0;!reviewing&&i<seat.river.size();i++){
-                    int row=i/7;
-                    double x=(i%7-3)*.17,z=.63+row*.223;
-                    if(row>=4){
-                        int k=(i-28)%3;
-                        x=((i-28)%6<3?-1:1)*(.70+.17*k);
-                        z=1.175-(i-28)/6*.223;
-                    }
-                    flatTile(g,side,x,z,seat.river.get(i),round.waiting&&s==round.turn&&i==seat.river.size()-1);
-                }
+                if(!reviewing)showDiscards(g,side,seat.river,round.waiting&&s==round.turn);
                 double x=-1.48;
                 for(var group:seat.open){
-                    for(int t:group){flatTile(g,side,x,1.56,t,false);x+=.17;}
+                    for(int t:group){flatTile(g,side,x,1.56,t,false,1);x+=.17;}
                     x+=.057;
                 }
             }

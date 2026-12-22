@@ -17,6 +17,16 @@ public class Test {
         for(int n:counts)assert n==4;
     }
     public static void main(String[] args){
+        Round clock=new Round();
+        boolean[] people={true,true,true,true};
+        for(int tick=0;tick<1200;tick++){
+            assert clock.discardSeconds()==60-tick/20;
+            boolean changed=clock.tick(people);
+            assert changed==(tick==1199);
+        }
+        assert clock.discardSeconds()==0||clock.ticks==0;
+        clock.done=true;
+        assert clock.discardSeconds()==0;
         Seat p=new Seat();
         p.hand.addAll(List.of(0,0,0,1,2,3,9,10,11,18,19,20,27));
         assert p.wins(27)&&!p.wins(26);

@@ -3,6 +3,10 @@ package mj;
 import java.util.*;
 
 final class Round {
+    static final int TURN_TICKS=60*20;
+    int discardSeconds(){
+        return waiting||done?0:Math.max(0,(TURN_TICKS-ticks+19)/20);
+    }
     static final String WIN="胡", PASS="过", PONG="碰", KONG="杠";
     static String wind(int s){return "东南西北".substring(s,s+1);}
     static String tile(int t){
@@ -56,7 +60,7 @@ final class Round {
     final Seat[] seats={new Seat(),new Seat(),new Seat(),new Seat()};
     final List<Integer> wall=new ArrayList<>();
     final String[] replies=new String[4];
-    int turn, last=-1, lastBy=-1, discardNumber, ticks;
+    int turn, last=-1, lastBy=-1, ticks;
     boolean waiting, done;
     String news="";
     Round(){
@@ -100,7 +104,6 @@ final class Round {
         Seat p=seats[turn];
         last=p.hand.remove(index);
         lastBy=turn;
-        discardNumber++;
         p.river.add(last);
         Collections.sort(p.hand);
         news=wind(turn)+" 打 "+tile(last);
@@ -168,7 +171,7 @@ final class Round {
             if(pending)return false;
             resolve();return true;
         }
-        if(ticks<(human[turn]?1200:27))return false;
+        if(ticks<(human[turn]?TURN_TICKS:27))return false;
         var options=choices(turn);
         if(!options.isEmpty())act(turn,options.getFirst());
         else discard(seats[turn].weakest());

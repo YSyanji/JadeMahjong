@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "jade_mahjong",
-  "version": "1.3.0+26.2",
+  "version": "1.3.2+26.2",
   "name": "翠玉麻将",
   "description": "四人实体麻将桌 · 输入 /mj 摆桌",
   "environment": "*",
