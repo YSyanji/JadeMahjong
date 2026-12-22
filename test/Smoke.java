@@ -67,7 +67,22 @@ public class Smoke {
             net.minecraft.client.renderer.item.ClientItem.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,json).getOrThrow();
             assert java.nio.file.Files.isRegularFile(assets.resolve("textures/item/"+(n<0?"rosewood":id)+".png"));
         }
-        System.out.println("37 Minecraft item definitions and cuboid models passed");
+        var watch=java.nio.file.Path.of("build/watch/assets/jade_mahjong");
+        for(int n=0;n<34;n++){
+            var path=watch.resolve("models/item/watch_"+n+".json");
+            try(var input=java.nio.file.Files.newBufferedReader(path)){
+                assert net.minecraft.client.resources.model.cuboid.CuboidModel.fromStream(input).geometry()!=null;
+            }
+            var model=com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(path)).getAsJsonObject();
+            var elements=model.getAsJsonArray("elements");
+            var front=elements.get(2).getAsJsonObject().getAsJsonObject("faces").get("north");
+            var back=elements.get(6).getAsJsonObject().getAsJsonObject("faces").get("south");
+            assert front.equals(back);
+            assert model.getAsJsonObject("textures").get("0").getAsString().equals("jade_mahjong:item/tile_"+n);
+            var item=com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(watch.resolve("items/watch_"+n+".json")));
+            net.minecraft.client.renderer.item.ClientItem.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,item).getOrThrow();
+        }
+        System.out.println("37 regular and 34 double-sided spectator models passed");
         var paper=net.minecraft.world.item.Items.PAPER.builtInRegistryHolder();
         if(!paper.areComponentsBound())paper.bindComponents(net.minecraft.core.component.DataComponentMap.EMPTY);
         var field=Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
@@ -171,10 +186,19 @@ public class Smoke {
             assert table.hits.keySet().stream().filter(k->k.index()>=0).count()==14;
             for(int seat=-1;seat<4;seat++){
                 var scene=table.render(seat,table.side(Math.max(0,seat)));
-                long faces=scene.pieces.stream().filter(q->q.model()!=null&&q.model().startsWith("tile_")&&!q.model().equals("tile_34")).count();
                 assert scene.pieces.stream().filter(q->"chair".equals(q.model())).count()==4;
                 assert scene.pieces.stream().filter(q->"table".equals(q.model())).count()==1;
-                assert faces==(seat==-1?0:seat==0?14:13);
+                for(int s=0;s<4;s++){
+                    int side=table.side(s);
+                    var models=scene.pieces.stream().filter(q->q.side()==side&&q.model()!=null&&!q.flat()
+                        &&(q.model().startsWith("tile_")||q.model().startsWith("watch_"))).map(Scene.Piece::model).toList();
+                    var hand=table.round.seats[s].hand;
+                    assert models.size()==hand.size();
+                    for(int j=0;j<hand.size();j++){
+                        String expected=seat<0?"watch_"+hand.get(j):seat==s?"tile_"+hand.get(j):"tile_34";
+                        assert expected.equals(models.get(j));
+                    }
+                }
                 for(var piece:scene.pieces){
                     var display=piece.create(level);
                     assert display.getEntityData().getNonDefaultValues()!=null;
